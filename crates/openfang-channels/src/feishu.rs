@@ -2,7 +2,8 @@
 //!
 //! Uses the Feishu Open API for sending messages and a webhook HTTP server for
 //! receiving inbound events. Authentication is performed via a tenant access token
-//! obtained from `https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal`.
+//! obtained from the configured Open Platform base URL
+//! (`https://open.feishu.cn` for Feishu CN, `https://open.larksuite.com` for Lark global).
 //! The token is cached and refreshed automatically (2-hour expiry).
 
 use crate::types::{
@@ -19,15 +20,14 @@ use tokio::sync::{mpsc, watch, RwLock};
 use tracing::{info, warn};
 use zeroize::Zeroizing;
 
-/// Feishu tenant access token endpoint.
-const FEISHU_TOKEN_URL: &str =
-    "https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal";
+/// Feishu/Lark token path.
+const FEISHU_TOKEN_PATH: &str = "/open-apis/auth/v3/tenant_access_token/internal";
 
-/// Feishu send message endpoint.
-const FEISHU_SEND_URL: &str = "https://open.feishu.cn/open-apis/im/v1/messages";
+/// Feishu/Lark send message path.
+const FEISHU_SEND_PATH: &str = "/open-apis/im/v1/messages";
 
-/// Feishu bot info endpoint.
-const FEISHU_BOT_INFO_URL: &str = "https://open.feishu.cn/open-apis/bot/v3/info";
+/// Feishu/Lark bot info path.
+const FEISHU_BOT_INFO_PATH: &str = "/open-apis/bot/v3/info";
 
 /// Maximum Feishu message text length (characters).
 const MAX_MESSAGE_LEN: usize = 4096;
@@ -41,6 +41,10 @@ const TOKEN_REFRESH_BUFFER_SECS: u64 = 300;
 /// callbacks from the Feishu platform. Outbound messages are sent via the
 /// Feishu IM API with a tenant access token for authentication.
 pub struct FeishuAdapter {
+    /// Channel key (`feishu` or `lark`).
+    channel_name: String,
+    /// Feishu/Lark Open Platform base URL.
+    base_url: String,
     /// Feishu app ID.
     app_id: String,
     /// SECURITY: Feishu app secret, zeroized on drop.
@@ -68,8 +72,37 @@ impl FeishuAdapter {
     /// * `app_secret` - Feishu application secret.
     /// * `webhook_port` - Local port for the inbound webhook HTTP server.
     pub fn new(app_id: String, app_secret: String, webhook_port: u16) -> Self {
+        Self::with_platform(
+            app_id,
+            app_secret,
+            webhook_port,
+            "https://open.feishu.cn".to_string(),
+            "feishu".to_string(),
+        )
+    }
+
+    /// Create a new Feishu/Lark adapter with custom Open Platform base URL.
+    pub fn with_base_url(
+        app_id: String,
+        app_secret: String,
+        webhook_port: u16,
+        base_url: String,
+    ) -> Self {
+        Self::with_platform(app_id, app_secret, webhook_port, base_url, "feishu".to_string())
+    }
+
+    /// Create a new Feishu/Lark adapter with custom base URL and channel key.
+    pub fn with_platform(
+        app_id: String,
+        app_secret: String,
+        webhook_port: u16,
+        base_url: String,
+        channel_name: String,
+    ) -> Self {
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
         Self {
+            channel_name,
+            base_url: base_url.trim_end_matches('/').to_string(),
             app_id,
             app_secret: Zeroizing::new(app_secret),
             webhook_port,
@@ -80,6 +113,18 @@ impl FeishuAdapter {
             shutdown_rx,
             cached_token: Arc::new(RwLock::new(None)),
         }
+    }
+
+    fn token_url(&self) -> String {
+        format!("{}{}", self.base_url, FEISHU_TOKEN_PATH)
+    }
+
+    fn send_url(&self) -> String {
+        format!("{}{}", self.base_url, FEISHU_SEND_PATH)
+    }
+
+    fn bot_info_url(&self) -> String {
+        format!("{}{}", self.base_url, FEISHU_BOT_INFO_PATH)
     }
 
     /// Create a new Feishu adapter with webhook verification.
@@ -116,7 +161,7 @@ impl FeishuAdapter {
 
         let resp = self
             .client
-            .post(FEISHU_TOKEN_URL)
+            .post(self.token_url())
             .json(&body)
             .send()
             .await?;
@@ -154,7 +199,7 @@ impl FeishuAdapter {
 
         let resp = self
             .client
-            .get(FEISHU_BOT_INFO_URL)
+            .get(self.bot_info_url())
             .bearer_auth(&token)
             .send()
             .await?;
@@ -187,7 +232,7 @@ impl FeishuAdapter {
         text: &str,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let token = self.get_token().await?;
-        let url = format!("{}?receive_id_type={}", FEISHU_SEND_URL, receive_id_type);
+        let url = format!("{}?receive_id_type={}", self.send_url(), receive_id_type);
 
         let chunks = split_message(text, MAX_MESSAGE_LEN);
 
@@ -235,10 +280,7 @@ impl FeishuAdapter {
         text: &str,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let token = self.get_token().await?;
-        let url = format!(
-            "https://open.feishu.cn/open-apis/im/v1/messages/{}/reply",
-            message_id
-        );
+        let url = format!("{}/{}/reply", self.send_url(), message_id);
 
         let content = serde_json::json!({
             "text": text,
@@ -270,7 +312,7 @@ impl FeishuAdapter {
 /// Parse a Feishu webhook event into a `ChannelMessage`.
 ///
 /// Handles `im.message.receive_v1` events with text message type.
-fn parse_feishu_event(event: &serde_json::Value) -> Option<ChannelMessage> {
+fn parse_feishu_event(event: &serde_json::Value, channel_name: &str) -> Option<ChannelMessage> {
     // Feishu v2 event schema
     let header = event.get("header")?;
     let event_type = header["event_type"].as_str().unwrap_or("");
@@ -353,7 +395,7 @@ fn parse_feishu_event(event: &serde_json::Value) -> Option<ChannelMessage> {
     }
 
     Some(ChannelMessage {
-        channel: ChannelType::Custom("feishu".to_string()),
+        channel: ChannelType::Custom(channel_name.to_string()),
         platform_message_id: message_id,
         sender: ChannelUser {
             platform_id: chat_id,
@@ -372,11 +414,11 @@ fn parse_feishu_event(event: &serde_json::Value) -> Option<ChannelMessage> {
 #[async_trait]
 impl ChannelAdapter for FeishuAdapter {
     fn name(&self) -> &str {
-        "feishu"
+        &self.channel_name
     }
 
     fn channel_type(&self) -> ChannelType {
-        ChannelType::Custom("feishu".to_string())
+        ChannelType::Custom(self.channel_name.clone())
     }
 
     async fn start(
@@ -390,20 +432,25 @@ impl ChannelAdapter for FeishuAdapter {
         let (tx, rx) = mpsc::channel::<ChannelMessage>(256);
         let port = self.webhook_port;
         let verification_token = self.verification_token.clone();
+        let channel_name = self.channel_name.clone();
         let mut shutdown_rx = self.shutdown_rx.clone();
 
         tokio::spawn(async move {
             let verification_token = Arc::new(verification_token);
             let tx = Arc::new(tx);
 
+            let route_path = format!("/{}/webhook", channel_name);
+
             let app = axum::Router::new().route(
-                "/feishu/webhook",
+                &route_path,
                 axum::routing::post({
                     let vt = Arc::clone(&verification_token);
                     let tx = Arc::clone(&tx);
+                    let channel_name = channel_name.clone();
                     move |body: axum::extract::Json<serde_json::Value>| {
                         let vt = Arc::clone(&vt);
                         let tx = Arc::clone(&tx);
+                        let channel_name = channel_name.clone();
                         async move {
                             // Handle URL verification challenge
                             if let Some(challenge) = body.0.get("challenge") {
@@ -430,7 +477,7 @@ impl ChannelAdapter for FeishuAdapter {
                             if let Some(schema) = body.0["schema"].as_str() {
                                 if schema == "2.0" {
                                     // V2 event format
-                                    if let Some(msg) = parse_feishu_event(&body.0) {
+                                    if let Some(msg) = parse_feishu_event(&body.0, &channel_name) {
                                         let _ = tx.send(msg).await;
                                     }
                                 }
@@ -473,7 +520,7 @@ impl ChannelAdapter for FeishuAdapter {
                                         };
 
                                         let channel_msg = ChannelMessage {
-                                            channel: ChannelType::Custom("feishu".to_string()),
+                                            channel: ChannelType::Custom(channel_name.clone()),
                                             platform_message_id: msg_id,
                                             sender: ChannelUser {
                                                 platform_id: chat_id,
@@ -593,6 +640,31 @@ mod tests {
     fn test_feishu_app_id_stored() {
         let adapter = FeishuAdapter::new("cli_test".to_string(), "secret".to_string(), 8080);
         assert_eq!(adapter.app_id, "cli_test");
+        assert_eq!(adapter.base_url, "https://open.feishu.cn");
+    }
+
+    #[test]
+    fn test_feishu_custom_base_url() {
+        let adapter = FeishuAdapter::with_base_url(
+            "cli_test".to_string(),
+            "secret".to_string(),
+            8080,
+            "https://open.larksuite.com/".to_string(),
+        );
+        assert_eq!(adapter.base_url, "https://open.larksuite.com");
+    }
+
+    #[test]
+    fn test_lark_platform_channel_name() {
+        let adapter = FeishuAdapter::with_platform(
+            "cli_test".to_string(),
+            "secret".to_string(),
+            8080,
+            "https://open.larksuite.com".to_string(),
+            "lark".to_string(),
+        );
+        assert_eq!(adapter.name(), "lark");
+        assert_eq!(adapter.channel_type(), ChannelType::Custom("lark".to_string()));
     }
 
     #[test]
@@ -626,7 +698,7 @@ mod tests {
             }
         });
 
-        let msg = parse_feishu_event(&event).unwrap();
+        let msg = parse_feishu_event(&event, "feishu").unwrap();
         assert_eq!(msg.channel, ChannelType::Custom("feishu".to_string()));
         assert_eq!(msg.platform_message_id, "om_abc123");
         assert!(!msg.is_group);
@@ -658,7 +730,7 @@ mod tests {
             }
         });
 
-        let msg = parse_feishu_event(&event).unwrap();
+        let msg = parse_feishu_event(&event, "feishu").unwrap();
         assert!(msg.is_group);
     }
 
@@ -687,7 +759,7 @@ mod tests {
             }
         });
 
-        let msg = parse_feishu_event(&event).unwrap();
+        let msg = parse_feishu_event(&event, "feishu").unwrap();
         match &msg.content {
             ChannelContent::Command { name, args } => {
                 assert_eq!(name, "help");
@@ -722,7 +794,7 @@ mod tests {
             }
         });
 
-        assert!(parse_feishu_event(&event).is_none());
+        assert!(parse_feishu_event(&event, "feishu").is_none());
     }
 
     #[test]
@@ -750,7 +822,7 @@ mod tests {
             }
         });
 
-        assert!(parse_feishu_event(&event).is_none());
+        assert!(parse_feishu_event(&event, "feishu").is_none());
     }
 
     #[test]
@@ -764,7 +836,7 @@ mod tests {
             "event": {}
         });
 
-        assert!(parse_feishu_event(&event).is_none());
+        assert!(parse_feishu_event(&event, "feishu").is_none());
     }
 
     #[test]
@@ -793,7 +865,7 @@ mod tests {
             }
         });
 
-        let msg = parse_feishu_event(&event).unwrap();
+        let msg = parse_feishu_event(&event, "feishu").unwrap();
         assert_eq!(msg.thread_id, Some("om_root1".to_string()));
     }
 }

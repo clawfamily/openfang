@@ -3,6 +3,7 @@
 //! Supports importing agents, memory, sessions, skills, and channel configs
 //! from OpenClaw and other frameworks.
 
+pub mod lark;
 pub mod openclaw;
 pub mod report;
 

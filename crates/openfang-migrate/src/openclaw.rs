@@ -21,6 +21,7 @@
 //! └── workspaces/                       # Per-agent working directories
 //! ```
 
+use crate::lark::domain_to_base_url;
 use crate::report::{ItemKind, MigrateItem, MigrationReport, SkippedItem};
 use crate::{MigrateError, MigrateOptions};
 use serde::{Deserialize, Serialize};
@@ -1637,7 +1638,7 @@ fn migrate_channels_from_json(
                 fields.push(("app_id", toml::Value::String(id.clone())));
             }
             if let Some(ref domain) = fs.domain {
-                fields.push(("domain", toml::Value::String(domain.clone())));
+                fields.push(("base_url", toml::Value::String(domain_to_base_url(domain))));
             }
             channels_table.insert(
                 "feishu".to_string(),
