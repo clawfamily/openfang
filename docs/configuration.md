@@ -809,6 +809,24 @@ webhook_port = 8453
 | `webhook_port` | u16 | `8453` | Port for the incoming webhook. |
 | `default_agent` | string or null | `null` | Agent name to route messages to. |
 
+#### `[channels.lark]`
+
+```toml
+[channels.lark]
+base_url = "https://open.larksuite.com"
+app_id = ""
+app_secret_env = "LARK_APP_SECRET"
+webhook_port = 8454
+```
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `base_url` | string | `"https://open.larksuite.com"` | Lark Open Platform base URL. |
+| `app_id` | string | `""` | Lark app ID. |
+| `app_secret_env` | string | `"LARK_APP_SECRET"` | Env var holding the Lark app secret. |
+| `webhook_port` | u16 | `8454` | Port for the incoming webhook. |
+| `default_agent` | string or null | `null` | Agent name to route messages to. |
+
 #### `[channels.revolt]`
 
 ```toml
@@ -1341,7 +1359,8 @@ Complete table of all environment variables referenced by the configuration. Non
 | `REDDIT_PASSWORD` | Reddit | Reddit bot account password. |
 | `MASTODON_ACCESS_TOKEN` | Mastodon | Mastodon access token. |
 | `BLUESKY_APP_PASSWORD` | Bluesky | Bluesky app password. |
-| `FEISHU_APP_SECRET` | Feishu | Feishu/Lark app secret. |
+| `FEISHU_APP_SECRET` | Feishu | Feishu app secret. |
+| `LARK_APP_SECRET` | Lark | Lark app secret. |
 | `REVOLT_BOT_TOKEN` | Revolt | Revolt bot token. |
 | `NEXTCLOUD_TOKEN` | Nextcloud | Nextcloud Talk auth token. |
 | `GUILDED_BOT_TOKEN` | Guilded | Guilded bot token. |

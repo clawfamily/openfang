@@ -713,6 +713,7 @@ impl ChannelBridgeHandle for KernelBridgeAdapter {
             "mastodon" => channels.mastodon.as_ref().map(|c| c.overrides.clone()),
             "bluesky" => channels.bluesky.as_ref().map(|c| c.overrides.clone()),
             "feishu" => channels.feishu.as_ref().map(|c| c.overrides.clone()),
+            "lark" => channels.lark.as_ref().map(|c| c.overrides.clone()),
             "revolt" => channels.revolt.as_ref().map(|c| c.overrides.clone()),
             // Wave 4
             "nextcloud" => channels.nextcloud.as_ref().map(|c| c.overrides.clone()),
@@ -989,6 +990,7 @@ pub async fn start_channel_bridge_with_config(
         || config.mastodon.is_some()
         || config.bluesky.is_some()
         || config.feishu.is_some()
+        || config.lark.is_some()
         || config.revolt.is_some()
         // Wave 4
         || config.nextcloud.is_some()
@@ -1321,6 +1323,20 @@ pub async fn start_channel_bridge_with_config(
                 fs_config.base_url.clone(),
             ));
             adapters.push((adapter, fs_config.default_agent.clone()));
+        }
+    }
+
+    // Lark
+    if let Some(ref lk_config) = config.lark {
+        if let Some(secret) = read_token(&lk_config.app_secret_env, "Lark") {
+            let adapter = Arc::new(FeishuAdapter::with_platform(
+                lk_config.app_id.clone(),
+                secret,
+                lk_config.webhook_port,
+                lk_config.base_url.clone(),
+                "lark".to_string(),
+            ));
+            adapters.push((adapter, lk_config.default_agent.clone()));
         }
     }
 

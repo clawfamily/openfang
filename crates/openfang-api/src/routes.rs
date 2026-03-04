@@ -1480,6 +1480,22 @@ const CHANNEL_REGISTRY: &[ChannelMeta] = &[
         config_template: "[channels.feishu]\nbase_url = \"https://open.feishu.cn\"\napp_id = \"\"\napp_secret_env = \"FEISHU_APP_SECRET\"",
     },
     ChannelMeta {
+        name: "lark", display_name: "Lark", icon: "LK",
+        description: "Lark Open Platform adapter",
+        category: "enterprise", difficulty: "Easy", setup_time: "~3 min",
+        quick_setup: "Paste your App ID and App Secret",
+        setup_type: "form",
+        fields: &[
+            ChannelField { key: "base_url", label: "Open Platform Base URL", field_type: FieldType::Text, env_var: None, required: false, placeholder: "https://open.larksuite.com", advanced: true },
+            ChannelField { key: "app_id", label: "App ID", field_type: FieldType::Text, env_var: None, required: true, placeholder: "cli_abc123", advanced: false },
+            ChannelField { key: "app_secret_env", label: "App Secret", field_type: FieldType::Secret, env_var: Some("LARK_APP_SECRET"), required: true, placeholder: "abc123...", advanced: false },
+            ChannelField { key: "webhook_port", label: "Webhook Port", field_type: FieldType::Number, env_var: None, required: false, placeholder: "8454", advanced: true },
+            ChannelField { key: "default_agent", label: "Default Agent", field_type: FieldType::Text, env_var: None, required: false, placeholder: "assistant", advanced: true },
+        ],
+        setup_steps: &["Create an app at open.larksuite.com", "Copy App ID and Secret", "Paste them below"],
+        config_template: "[channels.lark]\nbase_url = \"https://open.larksuite.com\"\napp_id = \"\"\napp_secret_env = \"LARK_APP_SECRET\"",
+    },
+    ChannelMeta {
         name: "dingtalk", display_name: "DingTalk", icon: "DT",
         description: "DingTalk Robot API adapter",
         category: "enterprise", difficulty: "Easy", setup_time: "~3 min",
@@ -1782,6 +1798,7 @@ fn is_channel_configured(config: &openfang_types::config::ChannelsConfig, name: 
         "google_chat" => config.google_chat.is_some(),
         "webex" => config.webex.is_some(),
         "feishu" => config.feishu.is_some(),
+        "lark" => config.lark.is_some(),
         "dingtalk" => config.dingtalk.is_some(),
         "pumble" => config.pumble.is_some(),
         "flock" => config.flock.is_some(),
@@ -1955,6 +1972,10 @@ fn channel_config_values(
             .and_then(|c| serde_json::to_value(c).ok()),
         "feishu" => config
             .feishu
+            .as_ref()
+            .and_then(|c| serde_json::to_value(c).ok()),
+        "lark" => config
+            .lark
             .as_ref()
             .and_then(|c| serde_json::to_value(c).ok()),
         "revolt" => config

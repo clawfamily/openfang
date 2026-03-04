@@ -1483,6 +1483,8 @@ pub struct ChannelsConfig {
     pub bluesky: Option<BlueskyConfig>,
     /// Feishu/Lark Open Platform configuration (None = disabled).
     pub feishu: Option<FeishuConfig>,
+    /// Lark Open Platform configuration (None = disabled).
+    pub lark: Option<LarkConfig>,
     /// Revolt (Discord-like) configuration (None = disabled).
     pub revolt: Option<RevoltConfig>,
     // Wave 4 — Enterprise & community channels
@@ -2225,6 +2227,38 @@ impl Default for FeishuConfig {
     }
 }
 
+/// Lark Open Platform channel adapter configuration.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LarkConfig {
+    /// Lark Open Platform base URL.
+    pub base_url: String,
+    /// Lark app ID.
+    pub app_id: String,
+    /// Env var name holding the app secret.
+    pub app_secret_env: String,
+    /// Port for the incoming webhook.
+    pub webhook_port: u16,
+    /// Default agent name to route messages to.
+    pub default_agent: Option<String>,
+    /// Per-channel behavior overrides.
+    #[serde(default)]
+    pub overrides: ChannelOverrides,
+}
+
+impl Default for LarkConfig {
+    fn default() -> Self {
+        Self {
+            base_url: "https://open.larksuite.com".to_string(),
+            app_id: String::new(),
+            app_secret_env: "LARK_APP_SECRET".to_string(),
+            webhook_port: 8454,
+            default_agent: None,
+            overrides: ChannelOverrides::default(),
+        }
+    }
+}
+
 /// Revolt (Discord-like) channel adapter configuration.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -2955,6 +2989,17 @@ impl KernelConfig {
                 warnings.push(format!(
                     "Feishu configured but {} is not set",
                     fs.app_secret_env
+                ));
+            }
+        }
+        if let Some(ref lk) = self.channels.lark {
+            if std::env::var(&lk.app_secret_env)
+                .unwrap_or_default()
+                .is_empty()
+            {
+                warnings.push(format!(
+                    "Lark configured but {} is not set",
+                    lk.app_secret_env
                 ));
             }
         }

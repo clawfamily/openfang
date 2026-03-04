@@ -196,6 +196,13 @@ const CHANNEL_DEFS: &[ChannelDef] = &[
         description: "Feishu/Lark Open Platform adapter",
     },
     ChannelDef {
+        name: "lark",
+        display_name: "Lark",
+        category: "Enterprise",
+        env_vars: &["LARK_APP_SECRET"],
+        description: "Lark Open Platform adapter",
+    },
+    ChannelDef {
         name: "dingtalk",
         display_name: "DingTalk",
         category: "Enterprise",
