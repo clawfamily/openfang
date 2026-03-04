@@ -2197,6 +2197,8 @@ impl Default for BlueskyConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct FeishuConfig {
+    /// Feishu/Lark Open Platform base URL.
+    pub base_url: String,
     /// Feishu app ID.
     pub app_id: String,
     /// Env var name holding the app secret.
@@ -2213,6 +2215,7 @@ pub struct FeishuConfig {
 impl Default for FeishuConfig {
     fn default() -> Self {
         Self {
+            base_url: "https://open.feishu.cn".to_string(),
             app_id: String::new(),
             app_secret_env: "FEISHU_APP_SECRET".to_string(),
             webhook_port: 8453,

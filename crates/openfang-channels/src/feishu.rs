@@ -2,7 +2,8 @@
 //!
 //! Uses the Feishu Open API for sending messages and a webhook HTTP server for
 //! receiving inbound events. Authentication is performed via a tenant access token
-//! obtained from `https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal`.
+//! obtained from the configured Open Platform base URL
+//! (`https://open.feishu.cn` for Feishu CN, `https://open.larksuite.com` for Lark global).
 //! The token is cached and refreshed automatically (2-hour expiry).
 
 use crate::types::{
@@ -19,15 +20,14 @@ use tokio::sync::{mpsc, watch, RwLock};
 use tracing::{info, warn};
 use zeroize::Zeroizing;
 
-/// Feishu tenant access token endpoint.
-const FEISHU_TOKEN_URL: &str =
-    "https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal";
+/// Feishu/Lark token path.
+const FEISHU_TOKEN_PATH: &str = "/open-apis/auth/v3/tenant_access_token/internal";
 
-/// Feishu send message endpoint.
-const FEISHU_SEND_URL: &str = "https://open.feishu.cn/open-apis/im/v1/messages";
+/// Feishu/Lark send message path.
+const FEISHU_SEND_PATH: &str = "/open-apis/im/v1/messages";
 
-/// Feishu bot info endpoint.
-const FEISHU_BOT_INFO_URL: &str = "https://open.feishu.cn/open-apis/bot/v3/info";
+/// Feishu/Lark bot info path.
+const FEISHU_BOT_INFO_PATH: &str = "/open-apis/bot/v3/info";
 
 /// Maximum Feishu message text length (characters).
 const MAX_MESSAGE_LEN: usize = 4096;
@@ -41,6 +41,8 @@ const TOKEN_REFRESH_BUFFER_SECS: u64 = 300;
 /// callbacks from the Feishu platform. Outbound messages are sent via the
 /// Feishu IM API with a tenant access token for authentication.
 pub struct FeishuAdapter {
+    /// Feishu/Lark Open Platform base URL.
+    base_url: String,
     /// Feishu app ID.
     app_id: String,
     /// SECURITY: Feishu app secret, zeroized on drop.
@@ -68,8 +70,24 @@ impl FeishuAdapter {
     /// * `app_secret` - Feishu application secret.
     /// * `webhook_port` - Local port for the inbound webhook HTTP server.
     pub fn new(app_id: String, app_secret: String, webhook_port: u16) -> Self {
+        Self::with_base_url(
+            app_id,
+            app_secret,
+            webhook_port,
+            "https://open.feishu.cn".to_string(),
+        )
+    }
+
+    /// Create a new Feishu/Lark adapter with custom Open Platform base URL.
+    pub fn with_base_url(
+        app_id: String,
+        app_secret: String,
+        webhook_port: u16,
+        base_url: String,
+    ) -> Self {
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
         Self {
+            base_url: base_url.trim_end_matches('/').to_string(),
             app_id,
             app_secret: Zeroizing::new(app_secret),
             webhook_port,
@@ -80,6 +98,18 @@ impl FeishuAdapter {
             shutdown_rx,
             cached_token: Arc::new(RwLock::new(None)),
         }
+    }
+
+    fn token_url(&self) -> String {
+        format!("{}{}", self.base_url, FEISHU_TOKEN_PATH)
+    }
+
+    fn send_url(&self) -> String {
+        format!("{}{}", self.base_url, FEISHU_SEND_PATH)
+    }
+
+    fn bot_info_url(&self) -> String {
+        format!("{}{}", self.base_url, FEISHU_BOT_INFO_PATH)
     }
 
     /// Create a new Feishu adapter with webhook verification.
@@ -116,7 +146,7 @@ impl FeishuAdapter {
 
         let resp = self
             .client
-            .post(FEISHU_TOKEN_URL)
+            .post(self.token_url())
             .json(&body)
             .send()
             .await?;
@@ -154,7 +184,7 @@ impl FeishuAdapter {
 
         let resp = self
             .client
-            .get(FEISHU_BOT_INFO_URL)
+            .get(self.bot_info_url())
             .bearer_auth(&token)
             .send()
             .await?;
@@ -187,7 +217,7 @@ impl FeishuAdapter {
         text: &str,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let token = self.get_token().await?;
-        let url = format!("{}?receive_id_type={}", FEISHU_SEND_URL, receive_id_type);
+        let url = format!("{}?receive_id_type={}", self.send_url(), receive_id_type);
 
         let chunks = split_message(text, MAX_MESSAGE_LEN);
 
@@ -235,10 +265,7 @@ impl FeishuAdapter {
         text: &str,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let token = self.get_token().await?;
-        let url = format!(
-            "https://open.feishu.cn/open-apis/im/v1/messages/{}/reply",
-            message_id
-        );
+        let url = format!("{}/{}/reply", self.send_url(), message_id);
 
         let content = serde_json::json!({
             "text": text,
@@ -593,6 +620,18 @@ mod tests {
     fn test_feishu_app_id_stored() {
         let adapter = FeishuAdapter::new("cli_test".to_string(), "secret".to_string(), 8080);
         assert_eq!(adapter.app_id, "cli_test");
+        assert_eq!(adapter.base_url, "https://open.feishu.cn");
+    }
+
+    #[test]
+    fn test_feishu_custom_base_url() {
+        let adapter = FeishuAdapter::with_base_url(
+            "cli_test".to_string(),
+            "secret".to_string(),
+            8080,
+            "https://open.larksuite.com/".to_string(),
+        );
+        assert_eq!(adapter.base_url, "https://open.larksuite.com");
     }
 
     #[test]

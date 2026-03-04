@@ -1637,7 +1637,16 @@ fn migrate_channels_from_json(
                 fields.push(("app_id", toml::Value::String(id.clone())));
             }
             if let Some(ref domain) = fs.domain {
-                fields.push(("domain", toml::Value::String(domain.clone())));
+                fields.push((
+                    "base_url",
+                    toml::Value::String(format!(
+                        "https://{}",
+                        domain
+                            .trim_start_matches("https://")
+                            .trim_start_matches("http://")
+                            .trim_end_matches('/')
+                    )),
+                ));
             }
             channels_table.insert(
                 "feishu".to_string(),

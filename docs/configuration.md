@@ -795,6 +795,7 @@ service_url = "https://bsky.social"
 
 ```toml
 [channels.feishu]
+base_url = "https://open.feishu.cn"
 app_id = ""
 app_secret_env = "FEISHU_APP_SECRET"
 webhook_port = 8453
@@ -802,6 +803,7 @@ webhook_port = 8453
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
+| `base_url` | string | `"https://open.feishu.cn"` | Open Platform base URL (`https://open.feishu.cn` for Feishu CN, `https://open.larksuite.com` for Lark global). |
 | `app_id` | string | `""` | Feishu/Lark app ID. |
 | `app_secret_env` | string | `"FEISHU_APP_SECRET"` | Env var holding the Feishu app secret. |
 | `webhook_port` | u16 | `8453` | Port for the incoming webhook. |
