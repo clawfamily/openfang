@@ -52,6 +52,9 @@ Welcome to the OpenFang documentation. OpenFang is the open-source Agent Operati
 | [MIGRATION.md](../MIGRATION.md) | Migrating from OpenClaw, LangChain, or AutoGPT |
 | [SECURITY.md](../SECURITY.md) | Security policy and vulnerability reporting |
 | [CHANGELOG.md](../CHANGELOG.md) | Release notes and version history |
+| [Wiki Enterprise Playbook (VI)](wiki-enterprise-playbook-vi.md) | Bộ wiki tiếng Việt siêu chi tiết cho end user, onboarding, training, và tư vấn triển khai |
+| [Master Wiki Plan (EN)](wiki-master-plan.md) | Proposed English file structure and workload estimate for a full OpenFang knowledge wiki |
+| [OpenFang Wiki Index (EN)](wiki/README.md) | Full multi-file English wiki for end users, operators, onboarding, implementation, and mastery |
 
 ---
 
